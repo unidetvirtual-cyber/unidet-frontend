@@ -8,14 +8,30 @@ export const API_BASE_URL = (
   "http://localhost:8080/unidet-api/public"
 ).replace(/\/+$/, ""); // <- quita slash final(es)
 
-
 const BASE_HEADERS = {
   Accept: "application/json",
 };
 
+/**
+ * buildUrl:
+ * - Local: API_BASE_URL + /ruta  -> http://localhost:8080/unidet-api/public/news
+ * - Azure (si base termina en index.php): usa ?r=/ruta -> .../index.php?r=/news
+ */
 function buildUrl(path) {
   if (!path.startsWith("/")) path = "/" + path;
-  return API_BASE_URL + path;
+
+  const base = API_BASE_URL.replace(/\/+$/, "");
+  const isIndexPhp =
+    base.endsWith("/index.php") || base.endsWith("index.php");
+
+  if (isIndexPhp) {
+    // Mantener lo que ya tenga el base (dominio + /index.php)
+    const url = new URL(base);
+    url.searchParams.set("r", path); // r=/ping, r=/news, etc.
+    return url.toString();
+  }
+
+  return base + path;
 }
 
 // Helper para leer JSON y lanzar error si la respuesta no es OK
@@ -49,12 +65,8 @@ const USER_TOKEN_KEY = "unidet_token";
 const USER_DATA_KEY = "unidet_user";
 
 export function saveAuth({ token, user }) {
-  if (token) {
-    localStorage.setItem(USER_TOKEN_KEY, token);
-  }
-  if (user) {
-    localStorage.setItem(USER_DATA_KEY, JSON.stringify(user));
-  }
+  if (token) localStorage.setItem(USER_TOKEN_KEY, token);
+  if (user) localStorage.setItem(USER_DATA_KEY, JSON.stringify(user));
 }
 
 export function getToken() {
@@ -83,12 +95,8 @@ const ADMIN_TOKEN_KEY = "unidet_admin_token";
 const ADMIN_USER_KEY = "unidet_admin_user";
 
 export function saveAdminAuth({ token, user }) {
-  if (token) {
-    localStorage.setItem(ADMIN_TOKEN_KEY, token);
-  }
-  if (user) {
-    localStorage.setItem(ADMIN_USER_KEY, JSON.stringify(user));
-  }
+  if (token) localStorage.setItem(ADMIN_TOKEN_KEY, token);
+  if (user) localStorage.setItem(ADMIN_USER_KEY, JSON.stringify(user));
 }
 
 export function getAdminToken() {
@@ -112,7 +120,6 @@ export function clearAdminAuth() {
 
 function redirectToAdminLogin() {
   clearAdminAuth();
-  // Login admin está en /admin
   window.location.href = "/admin";
 }
 
@@ -140,7 +147,6 @@ export async function login(email, password) {
     throw new Error(data.error || "Error al iniciar sesión");
   }
 
-  // Guarda token + user como ADMIN
   saveAdminAuth(data);
   return data;
 }
@@ -148,14 +154,10 @@ export async function login(email, password) {
 // =========================
 //  HELPERS GENERALES (USUARIO)
 // =========================
-
-// POST form-url-encoded con Authorization (token usuario)
 export async function postForm(path, values) {
   const body = new URLSearchParams();
   Object.entries(values).forEach(([key, value]) => {
-    if (value !== undefined && value !== null) {
-      body.append(key, String(value));
-    }
+    if (value !== undefined && value !== null) body.append(key, String(value));
   });
 
   const headers = {
@@ -164,9 +166,7 @@ export async function postForm(path, values) {
   };
 
   const token = getToken();
-  if (token) {
-    headers["Authorization"] = `Bearer ${token}`;
-  }
+  if (token) headers.Authorization = `Bearer ${token}`;
 
   const res = await fetch(buildUrl(path), {
     method: "POST",
@@ -177,22 +177,18 @@ export async function postForm(path, values) {
   return parseJsonResponse(res);
 }
 
-// GET con Authorization opcional (token usuario)
 export async function getJson(path, { auth = false } = {}) {
-  const headers = {
-    ...BASE_HEADERS,
-  };
+  const headers = { ...BASE_HEADERS };
 
   if (auth) {
     const token = getToken();
-    if (token) headers["Authorization"] = `Bearer ${token}`;
+    if (token) headers.Authorization = `Bearer ${token}`;
   }
 
   const res = await fetch(buildUrl(path), { headers });
   return parseJsonResponse(res);
 }
 
-// Helpers JSON públicos extra (por si los usas)
 export async function postJson(path, body = {}, { auth = false } = {}) {
   const headers = {
     ...BASE_HEADERS,
@@ -201,7 +197,7 @@ export async function postJson(path, body = {}, { auth = false } = {}) {
 
   if (auth) {
     const token = getToken();
-    if (token) headers["Authorization"] = `Bearer ${token}`;
+    if (token) headers.Authorization = `Bearer ${token}`;
   }
 
   const res = await fetch(buildUrl(path), {
@@ -221,7 +217,7 @@ export async function putJson(path, body = {}, { auth = false } = {}) {
 
   if (auth) {
     const token = getToken();
-    if (token) headers["Authorization"] = `Bearer ${token}`;
+    if (token) headers.Authorization = `Bearer ${token}`;
   }
 
   const res = await fetch(buildUrl(path), {
@@ -234,13 +230,11 @@ export async function putJson(path, body = {}, { auth = false } = {}) {
 }
 
 export async function deleteJson(path, { auth = false } = {}) {
-  const headers = {
-    ...BASE_HEADERS,
-  };
+  const headers = { ...BASE_HEADERS };
 
   if (auth) {
     const token = getToken();
-    if (token) headers["Authorization"] = `Bearer ${token}`;
+    if (token) headers.Authorization = `Bearer ${token}`;
   }
 
   const res = await fetch(buildUrl(path), {
@@ -263,15 +257,17 @@ export async function adminFetch(path, options = {}) {
     throw new Error("NO_ADMIN_AUTH");
   }
 
+  const method = (options.method || "GET").toUpperCase();
+  const hasBody = options.body !== undefined && options.body !== null;
+
   const headers = {
     ...BASE_HEADERS,
-    ...(isFormData ? {} : { "Content-Type": "application/json" }),
+    ...(isFormData || !hasBody || method === "GET" || method === "DELETE"
+      ? {}
+      : { "Content-Type": "application/json" }),
     ...(options.headers || {}),
+    Authorization: `Bearer ${token}`,
   };
-
-  if (token) {
-    headers.Authorization = `Bearer ${token}`;
-  }
 
   const response = await fetch(buildUrl(path), {
     ...options,
@@ -291,14 +287,11 @@ export async function adminFetch(path, options = {}) {
 // =========================
 //  WRAPPERS ADMIN JSON
 // =========================
-
-// GET /admin/...
 export async function adminGetJson(path) {
   const res = await adminFetch(path, { method: "GET" });
   return parseJsonResponse(res);
 }
 
-// POST /admin/... (JSON)
 export async function adminPostJson(path, body = {}) {
   const res = await adminFetch(path, {
     method: "POST",
@@ -307,7 +300,6 @@ export async function adminPostJson(path, body = {}) {
   return parseJsonResponse(res);
 }
 
-// PUT /admin/... (JSON)
 export async function adminPutJson(path, body = {}) {
   const res = await adminFetch(path, {
     method: "PUT",
@@ -316,19 +308,12 @@ export async function adminPutJson(path, body = {}) {
   return parseJsonResponse(res);
 }
 
-// DELETE /admin/...
 export async function adminDeleteJson(path) {
-  const res = await adminFetch(path, {
-    method: "DELETE",
-  });
+  const res = await adminFetch(path, { method: "DELETE" });
   return parseJsonResponse(res);
 }
 
-// =========================
-//  UPLOADS ADMIN (FormData)
-// =========================
 export async function adminUpload(path, formData) {
-  // formData debe ser instancia de FormData
   const res = await adminFetch(path, {
     method: "POST",
     body: formData,
