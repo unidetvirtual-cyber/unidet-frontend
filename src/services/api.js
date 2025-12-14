@@ -3,9 +3,11 @@
 // =========================
 //  BASE
 // =========================
-export const API_BASE_URL =
+export const API_BASE_URL = (
   import.meta.env.VITE_API_BASE_URL ||
-  "http://localhost:8080/unidet-api/public";
+  "http://localhost:8080/unidet-api/public"
+).replace(/\/+$/, ""); // <- quita slash final(es)
+
 
 const BASE_HEADERS = {
   Accept: "application/json",
