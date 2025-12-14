@@ -1,40 +1,30 @@
 // src/services/api.js
 
-// =========================
-//  BASE
-// =========================
 export const API_BASE_URL = (
   import.meta.env.VITE_API_BASE_URL ||
-  "http://localhost:8080/unidet-api/public"
-).replace(/\/+$/, ""); // <- quita slash final(es)
+  "http://localhost:8080/unidet-api/public/index.php"
+).replace(/\/+$/, "");
 
 const BASE_HEADERS = {
   Accept: "application/json",
 };
 
-/**
- * buildUrl:
- * - Local: API_BASE_URL + /ruta  -> http://localhost:8080/unidet-api/public/news
- * - Azure (si base termina en index.php): usa ?r=/ruta -> .../index.php?r=/news
- */
 function buildUrl(path) {
-  if (!path.startsWith("/")) path = "/" + path;
+  const raw = String(path || "");
+  const [p, q] = raw.split("?");
+  const route = "/" + p.replace(/^\/+/, ""); // "/news", "/admin/login", etc.
 
-  const base = API_BASE_URL.replace(/\/+$/, "");
-  const isIndexPhp =
-    base.endsWith("/index.php") || base.endsWith("index.php");
+  const url = new URL(API_BASE_URL, window.location.href);
+  url.searchParams.set("r", route);
 
-  if (isIndexPhp) {
-    // Mantener lo que ya tenga el base (dominio + /index.php)
-    const url = new URL(base);
-    url.searchParams.set("r", path); // r=/ping, r=/news, etc.
-    return url.toString();
+  if (q) {
+    const extra = new URLSearchParams(q);
+    extra.forEach((v, k) => url.searchParams.append(k, v));
   }
 
-  return base + path;
+  return url.toString();
 }
 
-// Helper para leer JSON y lanzar error si la respuesta no es OK
 async function parseJsonResponse(res) {
   const text = await res.text();
   let data = null;
@@ -58,9 +48,9 @@ async function parseJsonResponse(res) {
   return data;
 }
 
-// =========================
-//  TOKEN USUARIO (ALUMNOS / PÚBLICO)
-// =========================
+/* =========================
+   TOKEN USUARIO
+========================= */
 const USER_TOKEN_KEY = "unidet_token";
 const USER_DATA_KEY = "unidet_user";
 
@@ -68,29 +58,22 @@ export function saveAuth({ token, user }) {
   if (token) localStorage.setItem(USER_TOKEN_KEY, token);
   if (user) localStorage.setItem(USER_DATA_KEY, JSON.stringify(user));
 }
-
 export function getToken() {
   return localStorage.getItem(USER_TOKEN_KEY) || "";
 }
-
 export function getUser() {
   const raw = localStorage.getItem(USER_DATA_KEY);
   if (!raw) return null;
-  try {
-    return JSON.parse(raw);
-  } catch {
-    return null;
-  }
+  try { return JSON.parse(raw); } catch { return null; }
 }
-
 export function clearAuth() {
   localStorage.removeItem(USER_TOKEN_KEY);
   localStorage.removeItem(USER_DATA_KEY);
 }
 
-// =========================
-//  TOKEN ADMIN
-// =========================
+/* =========================
+   TOKEN ADMIN
+========================= */
 const ADMIN_TOKEN_KEY = "unidet_admin_token";
 const ADMIN_USER_KEY = "unidet_admin_user";
 
@@ -98,35 +81,26 @@ export function saveAdminAuth({ token, user }) {
   if (token) localStorage.setItem(ADMIN_TOKEN_KEY, token);
   if (user) localStorage.setItem(ADMIN_USER_KEY, JSON.stringify(user));
 }
-
 export function getAdminToken() {
   return localStorage.getItem(ADMIN_TOKEN_KEY) || "";
 }
-
 export function getAdminUser() {
   const raw = localStorage.getItem(ADMIN_USER_KEY);
   if (!raw) return null;
-  try {
-    return JSON.parse(raw);
-  } catch {
-    return null;
-  }
+  try { return JSON.parse(raw); } catch { return null; }
 }
-
 export function clearAdminAuth() {
   localStorage.removeItem(ADMIN_TOKEN_KEY);
   localStorage.removeItem(ADMIN_USER_KEY);
 }
-
 function redirectToAdminLogin() {
   clearAdminAuth();
   window.location.href = "/admin";
 }
 
-// =========================
-//  LOGIN ADMIN
-//  (POST /admin/login con x-www-form-urlencoded)
-// =========================
+/* =========================
+   LOGIN ADMIN (x-www-form-urlencoded)
+========================= */
 export async function login(email, password) {
   const body = new URLSearchParams();
   body.append("email", email);
@@ -142,22 +116,19 @@ export async function login(email, password) {
   });
 
   const data = await res.json().catch(() => ({}));
-
-  if (!res.ok) {
-    throw new Error(data.error || "Error al iniciar sesión");
-  }
+  if (!res.ok) throw new Error(data.error || "Error al iniciar sesión");
 
   saveAdminAuth(data);
   return data;
 }
 
-// =========================
-//  HELPERS GENERALES (USUARIO)
-// =========================
+/* =========================
+   HELPERS USUARIO
+========================= */
 export async function postForm(path, values) {
   const body = new URLSearchParams();
-  Object.entries(values).forEach(([key, value]) => {
-    if (value !== undefined && value !== null) body.append(key, String(value));
+  Object.entries(values).forEach(([k, v]) => {
+    if (v !== undefined && v !== null) body.append(k, String(v));
   });
 
   const headers = {
@@ -168,12 +139,7 @@ export async function postForm(path, values) {
   const token = getToken();
   if (token) headers.Authorization = `Bearer ${token}`;
 
-  const res = await fetch(buildUrl(path), {
-    method: "POST",
-    headers,
-    body,
-  });
-
+  const res = await fetch(buildUrl(path), { method: "POST", headers, body });
   return parseJsonResponse(res);
 }
 
@@ -190,10 +156,7 @@ export async function getJson(path, { auth = false } = {}) {
 }
 
 export async function postJson(path, body = {}, { auth = false } = {}) {
-  const headers = {
-    ...BASE_HEADERS,
-    "Content-Type": "application/json",
-  };
+  const headers = { ...BASE_HEADERS, "Content-Type": "application/json" };
 
   if (auth) {
     const token = getToken();
@@ -210,10 +173,7 @@ export async function postJson(path, body = {}, { auth = false } = {}) {
 }
 
 export async function putJson(path, body = {}, { auth = false } = {}) {
-  const headers = {
-    ...BASE_HEADERS,
-    "Content-Type": "application/json",
-  };
+  const headers = { ...BASE_HEADERS, "Content-Type": "application/json" };
 
   if (auth) {
     const token = getToken();
@@ -237,17 +197,13 @@ export async function deleteJson(path, { auth = false } = {}) {
     if (token) headers.Authorization = `Bearer ${token}`;
   }
 
-  const res = await fetch(buildUrl(path), {
-    method: "DELETE",
-    headers,
-  });
-
+  const res = await fetch(buildUrl(path), { method: "DELETE", headers });
   return parseJsonResponse(res);
 }
 
-// =========================
-//  HELPER ADMIN: adminFetch
-// =========================
+/* =========================
+   ADMIN FETCH
+========================= */
 export async function adminFetch(path, options = {}) {
   const token = getAdminToken();
   const isFormData = options.body instanceof FormData;
@@ -257,14 +213,9 @@ export async function adminFetch(path, options = {}) {
     throw new Error("NO_ADMIN_AUTH");
   }
 
-  const method = (options.method || "GET").toUpperCase();
-  const hasBody = options.body !== undefined && options.body !== null;
-
   const headers = {
     ...BASE_HEADERS,
-    ...(isFormData || !hasBody || method === "GET" || method === "DELETE"
-      ? {}
-      : { "Content-Type": "application/json" }),
+    ...(isFormData ? {} : { "Content-Type": "application/json" }),
     ...(options.headers || {}),
     Authorization: `Bearer ${token}`,
   };
@@ -284,39 +235,23 @@ export async function adminFetch(path, options = {}) {
   return response;
 }
 
-// =========================
-//  WRAPPERS ADMIN JSON
-// =========================
 export async function adminGetJson(path) {
   const res = await adminFetch(path, { method: "GET" });
   return parseJsonResponse(res);
 }
-
 export async function adminPostJson(path, body = {}) {
-  const res = await adminFetch(path, {
-    method: "POST",
-    body: JSON.stringify(body),
-  });
+  const res = await adminFetch(path, { method: "POST", body: JSON.stringify(body) });
   return parseJsonResponse(res);
 }
-
 export async function adminPutJson(path, body = {}) {
-  const res = await adminFetch(path, {
-    method: "PUT",
-    body: JSON.stringify(body),
-  });
+  const res = await adminFetch(path, { method: "PUT", body: JSON.stringify(body) });
   return parseJsonResponse(res);
 }
-
 export async function adminDeleteJson(path) {
   const res = await adminFetch(path, { method: "DELETE" });
   return parseJsonResponse(res);
 }
-
 export async function adminUpload(path, formData) {
-  const res = await adminFetch(path, {
-    method: "POST",
-    body: formData,
-  });
+  const res = await adminFetch(path, { method: "POST", body: formData });
   return parseJsonResponse(res);
 }
