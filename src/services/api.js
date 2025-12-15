@@ -11,12 +11,19 @@ const BASE_HEADERS = {
 function buildUrl(path) {
   const raw = String(path || "");
   const [p, q] = raw.split("?");
-  const route = "/" + p.replace(/^\/+/, ""); // "/news", "/admin/login", etc.
+  const route = "/" + p.replace(/^\/+/, "");
 
-  // API_BASE_URL ya termina en /index.php (según tu .env.production)
-  const url = API_BASE_URL + route + (q ? `?${q}` : "");
-  return url;
+  const url = new URL(API_BASE_URL); // API_BASE_URL = https://.../index.php
+  url.searchParams.set("r", route);
+
+  if (q) {
+    const extra = new URLSearchParams(q);
+    extra.forEach((v, k) => url.searchParams.append(k, v));
+  }
+
+  return url.toString();
 }
+
 
 
 async function parseJsonResponse(res) {
