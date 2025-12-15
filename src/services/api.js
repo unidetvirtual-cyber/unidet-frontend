@@ -1,30 +1,26 @@
-// src/services/api.js
-
 export const API_BASE_URL = (
   import.meta.env.VITE_API_BASE_URL ||
-  "http://localhost:8080/unidet-api/public/index.php"
+  "http://localhost:8080/index.php"
 ).replace(/\/+$/, "");
 
 const BASE_HEADERS = {
   Accept: "application/json",
 };
+
 function buildUrl(path) {
   const raw = String(path || "");
   const [p, q] = raw.split("?");
   const route = "/" + p.replace(/^\/+/, "");
 
-  const url = new URL(API_BASE_URL); // API_BASE_URL = https://.../index.php
+  const url = new URL(API_BASE_URL);
   url.searchParams.set("r", route);
 
   if (q) {
     const extra = new URLSearchParams(q);
     extra.forEach((v, k) => url.searchParams.append(k, v));
   }
-
   return url.toString();
 }
-
-
 
 async function parseJsonResponse(res) {
   const text = await res.text();
