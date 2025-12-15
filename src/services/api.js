@@ -8,22 +8,16 @@ export const API_BASE_URL = (
 const BASE_HEADERS = {
   Accept: "application/json",
 };
-
 function buildUrl(path) {
   const raw = String(path || "");
   const [p, q] = raw.split("?");
   const route = "/" + p.replace(/^\/+/, ""); // "/news", "/admin/login", etc.
 
-  const url = new URL(API_BASE_URL, window.location.href);
-  url.searchParams.set("r", route);
-
-  if (q) {
-    const extra = new URLSearchParams(q);
-    extra.forEach((v, k) => url.searchParams.append(k, v));
-  }
-
-  return url.toString();
+  // API_BASE_URL ya termina en /index.php (según tu .env.production)
+  const url = API_BASE_URL + route + (q ? `?${q}` : "");
+  return url;
 }
+
 
 async function parseJsonResponse(res) {
   const text = await res.text();
